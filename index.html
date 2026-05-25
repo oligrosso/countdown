@@ -37,7 +37,7 @@ function getWeeksLeft(){
   mon.setDate(now.getDate()-(day===0?6:day-1));mon.setHours(0,0,0,0);
   let n=0,d=new Date(mon);
   while(d<=TARGET){n++;d.setDate(d.getDate()+7);}
-  return Math.max(0,n-1);
+  return Math.max(0,n);
 }
 function getDaysLeft(){return Math.max(0,Math.ceil((TARGET-new Date())/86400000));}
 
