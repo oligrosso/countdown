@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="countdown">
+<title>countdown</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{width:100%;height:100%;background:#fff;overflow:hidden}
+  canvas{display:block;position:absolute;top:0;left:0}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+const TARGET = new Date('2026-06-24T23:59:59-03:00');
+
+const MAPS = {
+  0:[[0,1,1,1,0],[1,0,0,0,1],[1,0,0,0,1],[1,0,0,0,1],[0,1,1,1,0]],
+  1:[[0,0,1,0,0],[0,1,1,0,0],[0,0,1,0,0],[0,0,1,0,0],[0,1,1,1,0]],
+  2:[[0,1,1,1,0],[1,0,0,0,1],[0,0,1,1,0],[0,1,0,0,0],[1,1,1,1,0]],
+  3:[[0,1,1,1,0],[0,0,0,0,1],[0,0,1,1,0],[0,0,0,0,1],[0,1,1,1,0]],
+  4:[[0,0,1,0,1],[0,1,0,0,1],[1,0,0,0,1],[0,1,1,1,1],[0,0,0,0,1]],
+  5:[[1,1,1,1,0],[1,0,0,0,0],[1,1,1,1,0],[0,0,0,0,1],[0,1,1,1,0]],
+  6:[[0,1,1,1,0],[1,0,0,0,0],[1,1,1,1,0],[1,0,0,0,1],[0,1,1,1,0]],
+  7:[[1,1,1,1,1],[0,0,0,0,1],[0,0,0,1,0],[0,0,1,0,0],[0,1,0,0,0]],
+  8:[[0,1,1,1,0],[1,0,0,0,1],[0,1,1,1,0],[1,0,0,0,1],[0,1,1,1,0]],
+  9:[[0,1,1,1,0],[1,0,0,0,1],[0,1,1,1,1],[0,0,0,0,1],[0,1,1,1,0]]
+};
+
+function getWeeksLeft(){
+  const now=new Date();if(TARGET<=now)return 0;
+  const day=now.getDay(),mon=new Date(now);
+  mon.setDate(now.getDate()-(day===0?6:day-1));mon.setHours(0,0,0,0);
+  let n=0,d=new Date(mon);
+  while(d<=TARGET){n++;d.setDate(d.getDate()+7);}
+  return Math.max(0,n-1);
+}
+function getDaysLeft(){return Math.max(0,Math.ceil((TARGET-new Date())/86400000));}
+
+function drawDigit(ctx, ox, oy, S, digit){
+  const map=MAPS[digit]||MAPS[0];
+  const r=S/2;
+  const cx=col=>ox+col*S+r;
+  const cy=row=>oy+row*S+r;
+  const blk=(c,rr)=>rr>=0&&rr<5&&c>=0&&c<5&&map[rr][c]===1;
+
+  // Detect diagonal nodes (priority)
+  const hasDiag=new Set();
+  for(let row=0;row<5;row++)
+    for(let col=0;col<5;col++)
+      if(blk(col,row))
+        if(blk(col+1,row+1)||blk(col-1,row+1)||blk(col+1,row-1)||blk(col-1,row-1))
+          hasDiag.add(`${col},${row}`);
+
+  const isDiag=(c,rr)=>hasDiag.has(`${c},${rr}`);
+
+  ctx.fillStyle='#000';
+
+  // ── LAYER 1: H connections ──────────────────────────────────
+  for(let row=0;row<5;row++){
+    for(let col=0;col<4;col++){
+      if(!blk(col,row)||!blk(col+1,row))continue;
+      if(!isDiag(col,row)&&!isDiag(col+1,row)){
+        // Pure H/V: fillRect between the two circle centers, full cell height
+        // Then circles on top round the ends — no stadium needed
+        ctx.fillRect(ox+col*S+r, oy+row*S, S, S);
+      } else {
+        // Diagonal node involved: rect between centers, white circles bite later
+        ctx.fillRect(ox+col*S+r, oy+row*S, S, S);
+      }
+    }
+  }
+
+  // ── LAYER 2: V connections ──────────────────────────────────
+  for(let row=0;row<4;row++){
+    for(let col=0;col<5;col++){
+      if(!blk(col,row)||!blk(col,row+1))continue;
+      // Always fill the full rect between centers — same width as circle diameter
+      ctx.fillRect(ox+col*S, oy+row*S+r, S, S);
+    }
+  }
+
+  // ── LAYER 3: Diagonal corner fills ─────────────────────────
+  for(let row=0;row<4;row++){
+    for(let col=0;col<4;col++){
+      if(blk(col,row)&&blk(col+1,row+1))
+        ctx.fillRect(ox+(col+1)*S-r, oy+(row+1)*S-r, S, S);
+      if(blk(col+1,row)&&blk(col,row+1))
+        ctx.fillRect(ox+(col+1)*S-r, oy+(row+1)*S-r, S, S);
+    }
+  }
+
+  // ── LAYER 4: Black node circles (rounds all endpoints) ─────
+  ctx.fillStyle='#000';
+  for(let row=0;row<5;row++)
+    for(let col=0;col<5;col++)
+      if(blk(col,row)){
+        ctx.beginPath();ctx.arc(cx(col),cy(row),r,0,Math.PI*2);ctx.fill();
+      }
+
+  // ── LAYER 5: White circles (bite into diagonals and corners) ─
+  ctx.fillStyle='#fff';
+  for(let row=0;row<5;row++)
+    for(let col=0;col<5;col++)
+      if(!blk(col,row)){
+        ctx.beginPath();ctx.arc(cx(col),cy(row),r,0,Math.PI*2);ctx.fill();
+      }
+
+  // ── LAYER 6: Grid lines ─────────────────────────────────────
+  ctx.save();
+  ctx.strokeStyle='rgba(0,0,0,0.18)';ctx.lineWidth=1.0;
+  for(let c=0;c<=5;c++){
+    ctx.beginPath();ctx.moveTo(ox+c*S,oy);ctx.lineTo(ox+c*S,oy+5*S);ctx.stroke();
+  }
+  for(let rr=0;rr<=5;rr++){
+    ctx.beginPath();ctx.moveTo(ox,oy+rr*S);ctx.lineTo(ox+5*S,oy+rr*S);ctx.stroke();
+  }
+  ctx.restore();
+
+  // ── LAYER 7: Empty circle outlines ─────────────────────────
+  ctx.save();
+  ctx.strokeStyle='rgba(0,0,0,0.18)';ctx.lineWidth=1.0;
+  for(let row=0;row<5;row++)
+    for(let col=0;col<5;col++)
+      if(!blk(col,row)){
+        ctx.beginPath();ctx.arc(cx(col),cy(row),r,0,Math.PI*2);ctx.stroke();
+      }
+  ctx.restore();
+}
+
+const canvas=document.getElementById('c');
+const ctx=canvas.getContext('2d');
+
+function render(){
+  const W=window.innerWidth,H=window.innerHeight,dpr=window.devicePixelRatio||2;
+  canvas.width=W*dpr;canvas.height=H*dpr;
+  canvas.style.width=W+'px';canvas.style.height=H+'px';
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);
+
+  const weeks=getWeeksLeft(),days=getDaysLeft();
+  const d1=Math.floor(days/10),d2=days%10;
+
+  const mX=W*0.07,mY=H*0.13,gap=W*0.06;
+  const availW=W-mX*2-gap,availH=H-mY*2;
+  const bigCell=Math.min((availW*0.62)/5,availH/5);
+  const smAvailW=availW-bigCell*5-gap;
+  const smGap=availH*0.06;
+  const smallCell=Math.min(smAvailW/5,(availH-smGap)/10);
+
+  const bigOX=mX,bigOY=mY+(availH-bigCell*5)/2;
+  const smOX=bigOX+bigCell*5+gap+(smAvailW-smallCell*5)/2;
+  const totSmH=smallCell*10+smGap;
+  const smOY1=mY+(availH-totSmH)/2,smOY2=smOY1+smallCell*5+smGap;
+
+  drawDigit(ctx,bigOX,bigOY,bigCell,weeks%10);
+  drawDigit(ctx,smOX,smOY1,smallCell,d1);
+  drawDigit(ctx,smOX,smOY2,smallCell,d2);
+}
+
+render();
+window.addEventListener('resize',render);
+setInterval(render,3600000);
+</script>
+</body>
+</html>
